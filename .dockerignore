@@ -1,0 +1,57 @@
+# =============================================================================
+# Docker ignore file for BankMore
+# =============================================================================
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Build outputs
+**/bin/
+**/obj/
+**/out/
+
+# Test results
+**/TestResults/
+**/coverage/
+
+# NuGet
+**/packages/
+*.nupkg
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Kiro specs
+.kiro/
+
+# Docker files (avoid recursive copy)
+**/Dockerfile*
+**/.dockerignore
+
+# Environment files
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp

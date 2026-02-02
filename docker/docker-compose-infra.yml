@@ -1,0 +1,181 @@
+services:
+  bank-more-database:
+    image: gvenzl/oracle-xe:21.3.0
+    ports:
+      - "1521:1521"
+    secrets:
+      - ORACLE_PASSWORD
+    environment:
+      - ORACLE_RANDOM_PASSWORD=false
+    command: >
+      bash -c "export ORACLE_PASSWORD=$(cat /run/secrets/ORACLE_PASSWORD) && exec /opt/oracle/runOracle.sh"
+    networks:
+      - bank-more-network
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+      labels:
+        - "traefik.enable=false"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "echo 'select 1 from dual;' | sqlplus -s sys/\"$$(cat /run/secrets/ORACLE_PASSWORD)\"@//localhost:1521/XEPDB1 as sysdba"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  bank-more-cache:
+    image: redis:8-alpine
+    command: >
+      redis-server
+      --maxmemory 2gb
+      --maxmemory-policy allkeys-lru
+      --requirepass "$$(cat /run/secrets/REDIS_PASSWORD)"
+      --protected-mode yes
+      --timeout 300
+      --tcp-keepalive 300
+      --loglevel notice
+      --logfile ""
+      --databases 1
+      --always-show-logo no
+      --maxclients 10000
+    secrets:
+      - REDIS_PASSWORD
+    networks:
+      - bank-more-network
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+      labels:
+        - "traefik.enable=false"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$(cat /run/secrets/REDIS_PASSWORD) ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  bank-more-messaging:
+    image: confluentinc/cp-kafka:latest
+    ports:
+      - "9092:9092"
+    secrets:
+      - KAFKA_JAAS_CONF
+    environment:
+      # ===== KRaft =====
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_NODE_ID: 1
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@bank-more-messaging:9093"
+      KAFKA_CLUSTER_ID: "5L6g3nShT-eMCtK--X86sw"
+
+      # ===== Listeners =====
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://bank-more-messaging:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+
+      # ===== Broker =====
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+      # Obrigatório no cp-kafka
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+#    volumes:
+#      - kafka_data:/bitnami
+    networks:
+      - bank-more-network
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    depends_on:
+      - bank-more-messaging-extra
+
+  bank-more-messaging-extra:
+    image: wurstmeister/zookeeper
+    ports:
+      - "2181:2181"
+    networks:
+      - bank-more-network
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 60s
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+networks:
+  bank-more-network: {}
+
+secrets:
+  REDIS_PASSWORD:
+    file: ./secrets/REDIS_PASSWORD.txt
+  ORACLE_PASSWORD:
+    file: ./secrets/ORACLE_PASSWORD.txt
+  KAFKA_JAAS_CONF:
+    file: ./secrets/KAFKA_JAAS_CONF.txt

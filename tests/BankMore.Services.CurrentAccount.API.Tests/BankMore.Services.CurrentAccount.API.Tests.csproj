@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="FluentAssertions" Version="8.8.0" />
+    <PackageReference Include="FsCheck" Version="3.3.2" />
+    <PackageReference Include="FsCheck.Xunit" Version="3.3.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.12" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\CurrentAccount\BankMore.Services.CurrentAccount.API\BankMore.Services.CurrentAccount.API.csproj" />
+    <ProjectReference Include="..\..\src\Services\CurrentAccount\BankMore.Services.CurrentAccount.Domain\BankMore.Services.CurrentAccount.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Services\CurrentAccount\BankMore.Services.CurrentAccount.Infrastructure\BankMore.Services.CurrentAccount.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Shared\BankMore.Shared.Application\BankMore.Shared.Application.csproj" />
+    <ProjectReference Include="..\..\src\Shared\BankMore.Shared.Domain\BankMore.Shared.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

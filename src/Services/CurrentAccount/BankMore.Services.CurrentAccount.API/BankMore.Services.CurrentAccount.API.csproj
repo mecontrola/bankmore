@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BankMore.Services.CurrentAccount.API</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Swagger/OpenAPI -->
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+    
+    <!-- JWT Authentication -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.12" />
+    
+    <!-- Serilog -->
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    
+    <!-- Redis for idempotency -->
+    <PackageReference Include="StackExchange.Redis" Version="2.10.1" />
+    
+    <!-- EF Core for database -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.12" />
+    
+    <!-- Health Checks -->
+    <PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BankMore.Services.CurrentAccount.Domain\BankMore.Services.CurrentAccount.Domain.csproj" />
+    <ProjectReference Include="..\BankMore.Services.CurrentAccount.Infrastructure\BankMore.Services.CurrentAccount.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Shared\BankMore.Shared.Domain\BankMore.Shared.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Shared\BankMore.Shared.Application\BankMore.Shared.Application.csproj" />
+    <ProjectReference Include="..\..\..\Shared\BankMore.Shared.Infrastructure\BankMore.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

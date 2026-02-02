@@ -1,0 +1,356 @@
+# =============================================================================
+# BankMore Digital Banking Platform - Docker Compose
+# Orchestrates all services, infrastructure, and dependencies
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # Application Services
+  # ---------------------------------------------------------------------------
+  
+  bank-more-current-account:
+    build:
+      context: .
+      dockerfile: src/Services/CurrentAccount/BankMore.Services.CurrentAccount.API/Dockerfile
+    container_name: bank-more-current-account
+    ports:
+      - "5001:5001"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:5001
+      # Database configuration
+      - ConnectionStrings__WriteDb=Data Source=/app/data/bankmore.db
+      - ConnectionStrings__ReadDb=Data Source=/app/data/bankmore.db
+      # Redis configuration (using secret for password)
+      - Redis__Configuration=bank-more-cache:6379,password=${REDIS_PASSWORD:-bankmore_redis_secret}
+      - Redis__InstanceName=BankMore_
+      # JWT configuration
+      - Jwt__Secret=${JWT_SECRET:-BankMoreSuperSecretKeyForJwtTokenGeneration2024!}
+      - Jwt__Issuer=BankMore
+      - Jwt__Audience=BankMore.API
+      - Jwt__AccessTokenExpirationMinutes=60
+      - Jwt__RefreshTokenExpirationDays=3
+      # Kafka configuration (for future use)
+      - Kafka__BootstrapServers=bank-more-messaging:9092
+      - Kafka__SecurityProtocol=SaslPlaintext
+      - Kafka__SaslMechanism=Plain
+      - Kafka__SaslUsername=${KAFKA_USERNAME:-admin}
+      - Kafka__SaslPassword=${KAFKA_PASSWORD:-admin-secret}
+      # Audit configuration
+      - Audit__SigningSecret=${AUDIT_SIGNING_SECRET:-BankMoreAuditSigningSecretKey2024!}
+      # Logging
+      - Serilog__MinimumLevel__Default=Information
+      - Serilog__MinimumLevel__Override__Microsoft=Warning
+      - Serilog__MinimumLevel__Override__System=Warning
+    volumes:
+      - current-account-data:/app/data
+      - current-account-logs:/app/logs
+    networks:
+      - bank-more-network
+    depends_on:
+      bank-more-cache:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  bank-more-transfer:
+    build:
+      context: .
+      dockerfile: src/Services/Transfer/BankMore.Services.Transfer.API/Dockerfile
+    container_name: bank-more-transfer
+    ports:
+      - "5002:5002"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:5002
+      # Database configuration
+      - ConnectionStrings__TransferDb=Data Source=/app/data/transfer.db
+      # Redis configuration
+      - ConnectionStrings__Redis=bank-more-cache:6379,password=${REDIS_PASSWORD:-bankmore_redis_secret}
+      # JWT configuration
+      - Jwt__Secret=${JWT_SECRET:-BankMoreSuperSecretKeyForJwtTokenGeneration2024!}
+      - Jwt__Issuer=BankMore
+      - Jwt__Audience=BankMore.API
+      # Current Account API
+      - CurrentAccountApi__BaseUrl=http://bank-more-current-account:5001
+      # Transfer Fee configuration
+      - TransferFee__Percentage=0.5
+      - TransferFee__Minimum=1.00
+      - TransferFee__Maximum=50.00
+      # Kafka configuration
+      - Kafka__BootstrapServers=bank-more-messaging:9092
+      - Kafka__Topics__TransfersCompleted=transfers-completed
+      # Logging
+      - Serilog__MinimumLevel__Default=Information
+      - Serilog__MinimumLevel__Override__Microsoft=Warning
+      - Serilog__MinimumLevel__Override__System=Warning
+    volumes:
+      - transfer-data:/app/data
+      - transfer-logs:/app/logs
+    networks:
+      - bank-more-network
+    depends_on:
+      bank-more-current-account:
+        condition: service_healthy
+      bank-more-cache:
+        condition: service_healthy
+      bank-more-messaging:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:5002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  bank-more-fee:
+    build:
+      context: .
+      dockerfile: src/Services/Fee/BankMore.Services.Fee.API/Dockerfile
+    container_name: bank-more-fee
+    ports:
+      - "5003:5003"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:5003
+      # Database configuration
+      - ConnectionStrings__FeeDb=Data Source=/app/data/fee.db
+      # JWT configuration
+      - Jwt__Secret=${JWT_SECRET:-BankMoreSuperSecretKeyForJwtTokenGeneration2024!}
+      - Jwt__Issuer=BankMore
+      - Jwt__Audience=BankMore.API
+      # Current Account API
+      - CurrentAccountApi__BaseUrl=http://bank-more-current-account:5001
+      # Kafka configuration
+      - Kafka__BootstrapServers=bank-more-messaging:9092
+      - Kafka__GroupId=fee-processor-group
+      - Kafka__Topics__TransfersCompleted=transfers-completed
+      # Logging
+      - Serilog__MinimumLevel__Default=Information
+      - Serilog__MinimumLevel__Override__Microsoft=Warning
+      - Serilog__MinimumLevel__Override__System=Warning
+    volumes:
+      - fee-data:/app/data
+      - fee-logs:/app/logs
+    networks:
+      - bank-more-network
+    depends_on:
+      bank-more-current-account:
+        condition: service_healthy
+      bank-more-messaging:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:5003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Infrastructure Services
+  # ---------------------------------------------------------------------------
+
+  bank-more-cache:
+    image: redis:8-alpine
+    container_name: bank-more-cache
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD:-bankmore_redis_secret}
+      --protected-mode yes
+      --timeout 300
+      --tcp-keepalive 300
+      --loglevel notice
+      --logfile ""
+      --databases 1
+      --always-show-logo no
+      --maxclients 10000
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - bank-more-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-bankmore_redis_secret}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 60s
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+
+  bank-more-messaging:
+    image: apache/kafka:3.9.0
+    container_name: bank-more-messaging
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_ENABLE_KRAFT: "yes"
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@bank-more-messaging:9093
+      # Listeners
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://bank-more-messaging:9092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Broker configuration
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_NUM_PARTITIONS: 3
+      KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Log retention
+      KAFKA_CFG_LOG_RETENTION_HOURS: 168
+      KAFKA_CFG_LOG_SEGMENT_BYTES: 1073741824
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - bank-more-network
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  bank-more-zookeeper:
+    image: wurstmeister/zookeeper:latest
+    container_name: bank-more-zookeeper
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/data
+      - zookeeper-logs:/datalog
+    networks:
+      - bank-more-network
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 60s
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+# -----------------------------------------------------------------------------
+# Networks
+# -----------------------------------------------------------------------------
+networks:
+  bank-more-network:
+    driver: bridge
+    name: bank-more-network
+
+# -----------------------------------------------------------------------------
+# Volumes
+# -----------------------------------------------------------------------------
+volumes:
+  current-account-data:
+    name: bank-more-current-account-data
+  current-account-logs:
+    name: bank-more-current-account-logs
+  transfer-data:
+    name: bank-more-transfer-data
+  transfer-logs:
+    name: bank-more-transfer-logs
+  fee-data:
+    name: bank-more-fee-data
+  fee-logs:
+    name: bank-more-fee-logs
+  redis-data:
+    name: bank-more-redis-data
+  kafka-data:
+    name: bank-more-kafka-data
+  zookeeper-data:
+    name: bank-more-zookeeper-data
+  zookeeper-logs:
+    name: bank-more-zookeeper-logs
