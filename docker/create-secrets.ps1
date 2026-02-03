@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 Write-Host "Creating secrets files..."
+
 # Cria a pasta .\secrets se não existir
 $secretsDir = ".\secrets"
 if (-not (Test-Path $secretsDir)) {
@@ -13,13 +14,12 @@ if (-not (Test-Path $secretsDir)) {
 }
 
 # ----------------------------
-# Generate a random Base64 secret
+# Generate a random secret
 # ----------------------------
 function New-RandomSecret {
-    param ([int]$Length = 32)
-    $bytes = New-Object byte[] $Length
-    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    return [Convert]::ToBase64String($bytes)
+    param ([int]$Length = 16)
+    $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!@#&+-'
+    -join (1..$Length | ForEach-Object { $chars[(Get-Random -Minimum 0 -Maximum $chars.Length)] })
 }
 
 # ----------------------------
@@ -27,7 +27,7 @@ function New-RandomSecret {
 # ----------------------------
 function New-RandomUser {
     param ([int]$Length = 12)
-    $chars = 'abcdefghijklmnopqrstuvwxyz0123456789.!@#$&+-'
+    $chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
     -join (1..$Length | ForEach-Object { $chars[(Get-Random -Minimum 0 -Maximum $chars.Length)] })
 }
 
@@ -50,35 +50,60 @@ function Create-DockerSecretIfNotExists {
 # ----------------------------
 # Generate all secrets
 # ----------------------------
-$RedisPassword = New-RandomSecret 32
-$OracleSysPassword = New-RandomSecret 32
-$KafkaUser = "kafka_" + (New-RandomUser 8)
-$KafkaPassword = New-RandomSecret 32
-$KafkaJaas = @"
-KafkaServer {
-  org.apache.kafka.common.security.plain.PlainLoginModule required
-  username="$KafkaUser"
-  password="$KafkaPassword"
-  user_$KafkaUser="$KafkaPassword";
-};
-"@
+$RedisPassword        = New-RandomSecret
+$OracleSysPassword    = New-RandomSecret
+$JwtSecret            = New-RandomSecret 48
+$KafkaUser            = "kafka_" + (New-RandomUser 8)
+$KafkaPassword        = New-RandomSecret
+$AuditSigningSecret   = New-RandomSecret 48
 
 # ----------------------------
 # Save secrets to files
 # ----------------------------
 $secrets = @{
-    "REDIS_PASSWORD"      = $RedisPassword
-    "ORACLE_PASSWORD"     = $OracleSysPassword
-    "KAFKA_USERNAME"      = $KafkaUser
-    "KAFKA_PASSWORD"      = $KafkaPassword
-    "KAFKA_JAAS_CONF"     = $KafkaJaas
+    "REDIS_PASSWORD"       = $RedisPassword
+    "ORACLE_PASSWORD"      = $OracleSysPassword
+    "JWT_SECRET"           = $JwtSecret
+    "KAFKA_USERNAME"       = $KafkaUser
+    "KAFKA_PASSWORD"       = $KafkaPassword
+    "AUDIT_SIGNING_SECRET" = $AuditSigningSecret
 }
 
 foreach ($key in $secrets.Keys) {
     $path = Join-Path $secretsDir "$key.txt"
-    $secrets[$key] | Set-Content -Path $path -Encoding UTF8
+    $secrets[$key] | Set-Content -Path $path -Encoding UTF8 -NoNewline
     Write-Host "Secret '$key' saved to file '$path'."
 }
+
+# ----------------------------
+# Create .env file following template
+# ----------------------------
+$envFilePath = ".\.env"
+$envTemplate = @"
+# =============================================================================
+# BankMore Docker Compose Environment Variables
+# Copy this file to .env and update the values for your environment
+# =============================================================================
+
+# Oracle Configuration
+ORACLE_PASSWORD=$($secrets["ORACLE_PASSWORD"])
+
+# Redis Configuration
+REDIS_PASSWORD=$($secrets["REDIS_PASSWORD"])
+
+# JWT Configuration
+JWT_SECRET=$($secrets["JWT_SECRET"])
+
+# Kafka Configuration (for future use)
+KAFKA_USERNAME=$($secrets["KAFKA_USERNAME"])
+KAFKA_PASSWORD=$($secrets["KAFKA_PASSWORD"])
+
+# Audit Configuration
+AUDIT_SIGNING_SECRET=$($secrets["AUDIT_SIGNING_SECRET"])
+"@
+
+$envTemplate | Set-Content -Path $envFilePath -Encoding UTF8
+Write-Host ".env file created at '$envFilePath'."
 
 # ----------------------------
 # Create Docker secrets if -CreateSecrets switch is provided
@@ -92,5 +117,5 @@ if ($CreateSecrets) {
 }
 
 Write-Host ""
-Write-Host "All done. Secret files are ready."
+Write-Host "All done. Secret files and .env are ready."
 Write-Host "INFO: Docker secrets were created only if '-CreateSecrets' switch was used."

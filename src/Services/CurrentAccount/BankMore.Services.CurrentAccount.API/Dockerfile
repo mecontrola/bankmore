@@ -9,36 +9,37 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
 
-# Copy solution file
-COPY BankMore.sln ./
+RUN echo $JWT_SECRET
+
+# Define the NuGet package folder inside the container.
+ENV NUGET_PACKAGES=/root/.nuget/packages
 
 # Copy all project files for proper restore
 # Shared projects
-COPY src/Shared/BankMore.Shared.Domain/BankMore.Shared.Domain.csproj ./src/Shared/BankMore.Shared.Domain/
-COPY src/Shared/BankMore.Shared.Application/BankMore.Shared.Application.csproj ./src/Shared/BankMore.Shared.Application/
-COPY src/Shared/BankMore.Shared.Infrastructure/BankMore.Shared.Infrastructure.csproj ./src/Shared/BankMore.Shared.Infrastructure/
+COPY Shared/BankMore.Shared.Domain/BankMore.Shared.Domain.csproj ./Shared/BankMore.Shared.Domain/
+COPY Shared/BankMore.Shared.Application/BankMore.Shared.Application.csproj ./Shared/BankMore.Shared.Application/
+COPY Shared/BankMore.Shared.Infrastructure/BankMore.Shared.Infrastructure.csproj ./Shared/BankMore.Shared.Infrastructure/
 
 # Current Account service projects
-COPY src/Services/CurrentAccount/BankMore.Services.CurrentAccount.Domain/BankMore.Services.CurrentAccount.Domain.csproj ./src/Services/CurrentAccount/BankMore.Services.CurrentAccount.Domain/
-COPY src/Services/CurrentAccount/BankMore.Services.CurrentAccount.Infrastructure/BankMore.Services.CurrentAccount.Infrastructure.csproj ./src/Services/CurrentAccount/BankMore.Services.CurrentAccount.Infrastructure/
-COPY src/Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj ./src/Services/CurrentAccount/BankMore.Services.CurrentAccount.API/
+COPY Services/CurrentAccount/BankMore.Services.CurrentAccount.Domain/BankMore.Services.CurrentAccount.Domain.csproj ./Services/CurrentAccount/BankMore.Services.CurrentAccount.Domain/
+COPY Services/CurrentAccount/BankMore.Services.CurrentAccount.Infrastructure/BankMore.Services.CurrentAccount.Infrastructure.csproj ./Services/CurrentAccount/BankMore.Services.CurrentAccount.Infrastructure/
+COPY Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj ./Services/CurrentAccount/BankMore.Services.CurrentAccount.API/
 
 # Restore dependencies
-RUN dotnet restore src/Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj
+RUN dotnet restore ./Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj
 
 # Copy source code
-COPY src/Shared/ ./src/Shared/
-COPY src/Services/CurrentAccount/ ./src/Services/CurrentAccount/
+COPY Shared/ ./Shared/
+COPY Services/CurrentAccount/ ./Services/CurrentAccount/
 
-# Build the application in Release configuration
-WORKDIR /src/src/Services/CurrentAccount/BankMore.Services.CurrentAccount.API
-RUN dotnet build -c Release -o /app/build --no-restore
+# Build the project
+RUN dotnet build ./Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj -c Release -o /app/build
 
 # -----------------------------------------------------------------------------
 # Stage 2: Publish
 # -----------------------------------------------------------------------------
 FROM build AS publish
-RUN dotnet publish -c Release -o /app/publish --no-build /p:UseAppHost=false
+RUN dotnet publish ./Services/CurrentAccount/BankMore.Services.CurrentAccount.API/BankMore.Services.CurrentAccount.API.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 # -----------------------------------------------------------------------------
 # Stage 3: Runtime
@@ -65,6 +66,9 @@ EXPOSE 5001
 
 # Copy published application from publish stage
 COPY --from=publish /app/publish .
+
+# Create directory for SQLite
+RUN mkdir -p /app/data
 
 # Change ownership to non-root user
 RUN chown -R appuser:appgroup /app

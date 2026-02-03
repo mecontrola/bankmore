@@ -1,3 +1,5 @@
+name: bank-more-stack
+
 services:
   bank-more-database:
     image: gvenzl/oracle-xe:21.3.0
@@ -43,19 +45,12 @@ services:
 
   bank-more-cache:
     image: redis:8-alpine
+    ports:
+      - "6379:6379"
     command: >
       redis-server
-      --maxmemory 2gb
-      --maxmemory-policy allkeys-lru
-      --requirepass "$$(cat /run/secrets/REDIS_PASSWORD)"
-      --protected-mode yes
       --timeout 300
-      --tcp-keepalive 300
-      --loglevel notice
-      --logfile ""
       --databases 1
-      --always-show-logo no
-      --maxclients 10000
     secrets:
       - REDIS_PASSWORD
     networks:
@@ -97,7 +92,6 @@ services:
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_NODE_ID: 1
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@bank-more-messaging:9093"
-      KAFKA_CLUSTER_ID: "5L6g3nShT-eMCtK--X86sw"
 
       # ===== Listeners =====
       KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
@@ -115,8 +109,6 @@ services:
 
       # Obrigatório no cp-kafka
       KAFKA_LOG_DIRS: "/var/lib/kafka/data"
-#    volumes:
-#      - kafka_data:/bitnami
     networks:
       - bank-more-network
     healthcheck:
@@ -169,8 +161,16 @@ services:
           cpus: '0.25'
           memory: 256M
 
+  bank-more-tester:
+    image: nicolaka/netshoot
+    networks:
+      - bank-more-network
+    command: ["tail", "-f", "/dev/null"]
+
 networks:
-  bank-more-network: {}
+  bank-more-network:
+    driver: bridge
+    name: bank-more-network
 
 secrets:
   REDIS_PASSWORD:
